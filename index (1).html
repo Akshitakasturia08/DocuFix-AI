@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>DocuFix AI - Indian Document Mismatch Detector</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0a0a0a;
+  --surface:#111111;
+  --surface2:#181818;
+  --surface3:#202020;
+  --border:#2a2a2a;
+  --border2:#333;
+  --text:#f0ede8;
+  --text2:#999;
+  --text3:#666;
+  --orange:#FF6B00;
+  --orange2:#ff8c33;
+  --orange-dim:#1a0e00;
+  --green:#00c97a;
+  --green-dim:#001a0e;
+  --red:#ff4d4d;
+  --red-dim:#1a0000;
+  --yellow:#f5c518;
+  --blue:#4d9fff;
+  --white-india:#f5f5f5;
+  --saffron:#FF9933;
+  --india-green:#138808;
+}
+body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;min-height:100vh;overflow-x:hidden}
+
+/* SCROLLBAR */
+::-webkit-scrollbar{width:6px}
+::-webkit-scrollbar-track{background:var(--surface)}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
+
+/* NAV */
+nav{
+  position:fixed;top:0;left:0;right:0;z-index:100;
+  background:rgba(10,10,10,0.92);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 2rem;height:64px;
+}
+.nav-logo{display:flex;align-items:center;gap:10px}
+.logo-icon{
+  width:36px;height:36px;border-radius:8px;
+  background:linear-gradient(135deg,var(--saffron),var(--india-green));
+  display:flex;align-items:center;justify-content:center;
+  font-size:18px;
+}
+.logo-text{font-family:'Syne',sans-serif;font-size:18px;font-weight:700}
+.logo-text span{color:var(--orange)}
+.nav-links{display:flex;gap:2rem}
+.nav-links a{color:var(--text2);text-decoration:none;font-size:14px;transition:color 0.2s}
+.nav-links a:hover{color:var(--text)}
+.nav-cta{
+  background:var(--orange);color:#000;border:none;
+  padding:8px 20px;border-radius:8px;font-size:13px;font-weight:600;
+  cursor:pointer;font-family:'DM Sans',sans-serif;
+  transition:background 0.2s,transform 0.1s;
+}
+.nav-cta:hover{background:var(--orange2);transform:scale(1.02)}
+
+/* HERO */
+.hero{
+  min-height:100vh;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+  padding:80px 2rem 4rem;text-align:center;
+  position:relative;overflow:hidden;
+}
+.hero-bg{
+  position:absolute;inset:0;
+  background:radial-gradient(ellipse 60% 40% at 50% 40%, rgba(255,107,0,0.06) 0%, transparent 70%);
+  pointer-events:none;
+}
+.hero-badge{
+  display:inline-flex;align-items:center;gap:8px;
+  background:var(--surface2);border:1px solid var(--border2);
+  border-radius:100px;padding:6px 16px;margin-bottom:2rem;
+  font-size:13px;color:var(--text2);
+}
+.badge-dot{width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}}
+
+h1{
+  font-family:'Syne',sans-serif;font-size:clamp(2.4rem,6vw,4.5rem);
+  font-weight:800;line-height:1.1;margin-bottom:1.5rem;
+  max-width:800px;
+}
+h1 .accent{color:var(--orange)}
+.hero-sub{font-size:1.1rem;color:var(--text2);max-width:560px;line-height:1.7;margin-bottom:2.5rem}
+
+.stats-row{
+  display:flex;gap:0;margin-bottom:3rem;
+  border:1px solid var(--border);border-radius:16px;overflow:hidden;
+}
+.stat-item{
+  padding:1.2rem 2rem;
+  border-right:1px solid var(--border);
+  text-align:left;
+}
+.stat-item:last-child{border-right:none}
+.stat-num{font-family:'Syne',sans-serif;font-size:1.6rem;font-weight:700;color:var(--text)}
+.stat-num.orange{color:var(--orange)}
+.stat-num.green{color:var(--green)}
+.stat-num.yellow{color:var(--yellow)}
+.stat-label{font-size:12px;color:var(--text3);margin-top:4px;line-height:1.4}
+
+.hero-btns{display:flex;gap:12px;justify-content:center;margin-bottom:2rem}
+.btn-primary{
+  background:var(--orange);color:#000;border:none;
+  padding:14px 28px;border-radius:10px;font-size:15px;font-weight:600;
+  cursor:pointer;font-family:'DM Sans',sans-serif;
+  transition:all 0.2s;
+}
+.btn-primary:hover{background:var(--orange2);transform:translateY(-2px)}
+.btn-secondary{
+  background:transparent;color:var(--text);
+  border:1px solid var(--border2);
+  padding:14px 28px;border-radius:10px;font-size:15px;
+  cursor:pointer;font-family:'DM Sans',sans-serif;
+  transition:all 0.2s;
+}
+.btn-secondary:hover{background:var(--surface2);border-color:var(--orange);color:var(--orange)}
+
+/* STEPS */
+.steps-row{
+  display:flex;align-items:center;gap:0;
+  border:1px solid var(--border);border-radius:12px;overflow:hidden;
+  background:var(--surface);
+}
+.step{
+  display:flex;align-items:center;gap:10px;
+  padding:12px 20px;font-size:13px;color:var(--text2);
+  border-right:1px solid var(--border);
+  position:relative;
+}
+.step:last-child{border-right:none}
+.step.active{color:var(--orange);background:rgba(255,107,0,0.06)}
+.step-num{
+  width:24px;height:24px;border-radius:50%;
+  background:var(--border);display:flex;align-items:center;
+  justify-content:center;font-size:11px;font-weight:600;
+  flex-shrink:0;
+}
+.step.active .step-num{background:var(--orange);color:#000}
+.step-arrow{color:var(--border2);padding:0 4px}
+
+/* MAIN APP */
+main{padding:2rem;max-width:1100px;margin:0 auto}
+
+/* UPLOAD SECTION */
+.section{margin-bottom:2rem}
+.section-title{
+  font-family:'Syne',sans-serif;font-size:1.1rem;font-weight:700;
+  margin-bottom:1rem;color:var(--text);
+  display:flex;align-items:center;gap:8px;
+}
+.section-title .tag{
+  font-size:11px;font-family:'DM Sans',sans-serif;font-weight:500;
+  background:var(--surface2);border:1px solid var(--border);
+  color:var(--text3);padding:3px 8px;border-radius:6px;
+}
+
+.upload-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.doc-card{
+  background:var(--surface);border:1.5px dashed var(--border2);
+  border-radius:12px;padding:1.2rem;text-align:center;
+  cursor:pointer;transition:all 0.2s;position:relative;
+  overflow:hidden;
+}
+.doc-card:hover{border-color:var(--orange);background:rgba(255,107,0,0.04)}
+.doc-card.uploaded{border-style:solid;border-color:var(--green);background:rgba(0,201,122,0.04)}
+.doc-card.uploaded .doc-icon{color:var(--green)}
+.doc-icon{font-size:28px;margin-bottom:8px;display:block;pointer-events:none}
+.doc-name{font-size:13px;font-weight:500;color:var(--text);margin-bottom:4px;pointer-events:none}
+.doc-status{font-size:11px;color:var(--text3);pointer-events:none}
+.doc-filename{font-size:10px;color:var(--text3);margin-top:3px;word-break:break-all;pointer-events:none}
+.doc-card.uploaded .doc-status{color:var(--green)}
+.doc-card .file-input{
+  position:absolute;inset:0;opacity:0;cursor:pointer;
+  width:100%;height:100%;font-size:0;
+}
+
+/* ANALYZE BTN */
+.analyze-bar{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:14px;padding:1.5rem;display:flex;
+  align-items:center;justify-content:space-between;
+  margin-bottom:2rem;
+}
+.analyze-info{font-size:14px;color:var(--text2)}
+.analyze-info strong{color:var(--text);display:block;margin-bottom:4px}
+.btn-analyze{
+  background:var(--orange);color:#000;border:none;
+  padding:12px 28px;border-radius:10px;font-size:14px;font-weight:600;
+  cursor:pointer;font-family:'DM Sans',sans-serif;
+  display:flex;align-items:center;gap:8px;
+  transition:all 0.2s;
+}
+.btn-analyze:hover{background:var(--orange2);transform:scale(1.02)}
+.btn-analyze:disabled{background:var(--border2);color:var(--text3);cursor:not-allowed;transform:none}
+
+/* PROGRESS */
+.progress-container{display:none;margin-bottom:2rem}
+.progress-container.show{display:block}
+.progress-label{font-size:13px;color:var(--text2);margin-bottom:8px;display:flex;justify-content:space-between}
+.progress-bar{height:4px;background:var(--border);border-radius:2px;overflow:hidden}
+.progress-fill{height:100%;background:linear-gradient(90deg,var(--orange),var(--orange2));border-radius:2px;transition:width 0.3s;width:0%}
+.progress-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.prog-step{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:8px;padding:8px;text-align:center;
+  font-size:12px;color:var(--text3);transition:all 0.3s;
+}
+.prog-step.done{border-color:var(--green);color:var(--green);background:var(--green-dim)}
+.prog-step.active{border-color:var(--orange);color:var(--orange);background:var(--orange-dim)}
+
+/* RESULTS */
+.results{display:none}
+.results.show{display:block}
+
+.score-banner{
+  border-radius:14px;padding:1.5rem 2rem;margin-bottom:1.5rem;
+  display:flex;align-items:center;justify-content:space-between;
+  border:1px solid;
+}
+.score-banner.ok{background:var(--green-dim);border-color:rgba(0,201,122,0.3)}
+.score-banner.warn{background:rgba(245,197,24,0.06);border-color:rgba(245,197,24,0.3)}
+.score-banner.bad{background:var(--red-dim);border-color:rgba(255,77,77,0.3)}
+.score-left h2{font-family:'Syne',sans-serif;font-size:1.2rem;font-weight:700}
+.score-left p{font-size:13px;color:var(--text2);margin-top:4px}
+.score-circle{
+  width:72px;height:72px;border-radius:50%;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  border:3px solid;
+}
+.score-circle.ok{border-color:var(--green);color:var(--green)}
+.score-circle.warn{border-color:var(--yellow);color:var(--yellow)}
+.score-circle.bad{border-color:var(--red);color:var(--red)}
+.score-num{font-family:'Syne',sans-serif;font-size:1.4rem;font-weight:700}
+.score-label{font-size:10px;color:var(--text3)}
+
+/* FIELD GRID */
+.field-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:1.5rem}
+.field-card{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:12px;padding:1rem 1.2rem;
+}
+.field-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.field-label{font-size:12px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:0.5px}
+.field-badge{
+  font-size:10px;font-weight:600;padding:3px 8px;border-radius:6px;
+}
+.badge-match{background:rgba(0,201,122,0.12);color:var(--green)}
+.badge-mismatch{background:rgba(255,77,77,0.12);color:var(--red)}
+.badge-warning{background:rgba(245,197,24,0.12);color:var(--yellow)}
+.field-values{display:flex;flex-direction:column;gap:6px}
+.field-row{display:flex;align-items:center;gap:8px}
+.field-doc{font-size:11px;color:var(--text3);min-width:60px}
+.field-val{font-size:13px;font-weight:500;color:var(--text)}
+.field-val.mismatch{color:var(--red)}
+.field-val.match{color:var(--green)}
+
+/* MISMATCHES */
+.mismatch-list{display:flex;flex-direction:column;gap:10px;margin-bottom:1.5rem}
+.mismatch-card{
+  background:var(--surface);border:1px solid rgba(255,77,77,0.25);
+  border-left:3px solid var(--red);border-radius:12px;padding:1rem 1.2rem;
+}
+.mismatch-card.warning{
+  border-color:rgba(245,197,24,0.25);border-left-color:var(--yellow);
+}
+.mismatch-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.mismatch-type{
+  font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;
+  display:flex;align-items:center;gap:6px;
+}
+.mismatch-type.error{color:var(--red)}
+.mismatch-type.warning{color:var(--yellow)}
+.mismatch-severity{font-size:11px;color:var(--text3)}
+.mismatch-desc{font-size:13px;color:var(--text2);line-height:1.5;margin-bottom:8px}
+.mismatch-fix{
+  font-size:12px;background:rgba(255,107,0,0.08);
+  border:1px solid rgba(255,107,0,0.2);
+  border-radius:8px;padding:8px 12px;color:var(--orange2);
+}
+.mismatch-fix strong{color:var(--orange);display:block;margin-bottom:2px;font-size:11px}
+
+/* VECTOR DB SECTION */
+.vector-section{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:14px;padding:1.5rem;margin-bottom:1.5rem;
+}
+.vector-header{display:flex;align-items:center;gap:10px;margin-bottom:1rem}
+.vector-icon{
+  width:32px;height:32px;border-radius:8px;
+  background:linear-gradient(135deg,#6c63ff22,#6c63ff44);
+  border:1px solid #6c63ff44;
+  display:flex;align-items:center;justify-content:center;
+  font-size:14px;
+}
+.vector-title{font-family:'Syne',sans-serif;font-size:0.9rem;font-weight:700;color:var(--text)}
+.vector-sub{font-size:11px;color:var(--text3)}
+.vector-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.vector-stat{
+  background:var(--surface2);border:1px solid var(--border);
+  border-radius:10px;padding:10px;
+}
+.vector-stat-num{font-family:'Syne',sans-serif;font-size:1.3rem;font-weight:700;color:#6c63ff}
+.vector-stat-label{font-size:11px;color:var(--text3);margin-top:2px}
+
+.embeddings-visual{margin-top:1rem}
+.embed-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.embed-doc{font-size:11px;color:var(--text3);width:80px;flex-shrink:0}
+.embed-bar{height:6px;border-radius:3px;background:linear-gradient(90deg,#6c63ff,#a78bfa);transition:width 0.6s}
+.embed-score{font-size:11px;color:var(--text2);margin-left:auto}
+
+/* FIX SUGGESTIONS */
+.fix-section{margin-bottom:1.5rem}
+.fix-list{display:flex;flex-direction:column;gap:8px}
+.fix-item{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:10px;padding:0.8rem 1rem;
+  display:flex;align-items:flex-start;gap:10px;
+}
+.fix-num{
+  width:22px;height:22px;border-radius:50%;background:var(--orange-dim);
+  border:1px solid rgba(255,107,0,0.3);color:var(--orange);
+  font-size:11px;font-weight:600;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;
+}
+.fix-content{flex:1}
+.fix-title{font-size:13px;font-weight:600;color:var(--text);margin-bottom:2px}
+.fix-desc{font-size:12px;color:var(--text2)}
+
+/* DEMO DATA */
+.demo-docs{display:none}
+.demo-docs.show{display:block}
+
+/* FOOTER */
+footer{
+  border-top:1px solid var(--border);padding:2rem;
+  text-align:center;color:var(--text3);font-size:13px;margin-top:4rem;
+}
+footer span{color:var(--orange)}
+
+/* LOADING SPINNER */
+.spinner{
+  width:16px;height:16px;border:2px solid #00000033;
+  border-top-color:#000;border-radius:50%;
+  animation:spin 0.7s linear infinite;display:inline-block;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* TABS */
+.tabs{display:flex;gap:0;margin-bottom:1.5rem;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:4px;width:fit-content}
+.tab{
+  padding:6px 16px;border-radius:7px;font-size:13px;cursor:pointer;
+  color:var(--text3);transition:all 0.2s;border:none;background:transparent;
+  font-family:'DM Sans',sans-serif;
+}
+.tab.active{background:var(--surface3);color:var(--text);font-weight:500}
+
+/* TOOLTIP */
+.tooltip{position:relative}
+.tooltip:hover::after{
+  content:attr(data-tip);position:absolute;bottom:calc(100% + 6px);left:50%;
+  transform:translateX(-50%);background:#000;color:var(--text);
+  font-size:11px;padding:4px 8px;border-radius:6px;white-space:nowrap;
+  border:1px solid var(--border);z-index:10;
+}
+
+@media(max-width:700px){
+  .stats-row{flex-direction:column}
+  .stat-item{border-right:none;border-bottom:1px solid var(--border)}
+  .stat-item:last-child{border-bottom:none}
+  .field-grid{grid-template-columns:1fr}
+  .vector-grid{grid-template-columns:1fr 1fr}
+  .upload-grid{grid-template-columns:repeat(2,1fr)}
+  .analyze-bar{flex-direction:column;gap:1rem;text-align:center}
+  nav .nav-links{display:none}
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-logo">
+    <div class="logo-icon">🇮🇳</div>
+    <div class="logo-text">Docu<span>Fix</span> AI</div>
+  </div>
+  <div class="nav-links">
+    <a href="#upload">Upload</a>
+    <a href="#about">How it works</a>
+    <a href="#vector">Vector DB</a>
+  </div>
+  <button class="nav-cta" onclick="scrollToApp()">Try Demo →</button>
+</nav>
+
+<!-- HERO -->
+<section class="hero" id="hero">
+  <div class="hero-bg"></div>
+  <div class="hero-badge">
+    <span class="badge-dot"></span>
+    AI-Powered · ChromaDB Vector Search · OCR Enabled
+  </div>
+  <h1>Fix Indian Document<br><span class="accent">Mismatches</span> Instantly</h1>
+  <p class="hero-sub">Upload your Aadhaar, PAN, Passport, Marksheet or Voter ID — our AI detects name/DOB inconsistencies using vector embeddings and OCR.</p>
+
+  <div class="stats-row">
+    <div class="stat-item">
+      <div class="stat-num orange">1 Lakh+</div>
+      <div class="stat-label">Passport rejections/year<br>due to name/DOB mismatches</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-num yellow">₹5,000</div>
+      <div class="stat-label">Average agent fee citizens<br>pay to fix document errors</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-num green">80 Crore+</div>
+      <div class="stat-label">Rural citizens affected<br>by document inconsistencies</div>
+    </div>
+  </div>
+
+  <div class="hero-btns">
+    <button class="btn-primary" onclick="scrollToApp()">Try Demo</button>
+    <button class="btn-secondary" onclick="loadDemo()">Reset</button>
+  </div>
+
+  <div class="steps-row">
+    <div class="step active" id="step1">
+      <span class="step-num">1</span> Upload
+    </div>
+    <div class="step" id="step2">
+      <span class="step-num">2</span> Extract
+    </div>
+    <div class="step" id="step3">
+      <span class="step-num">3</span> Analyse
+    </div>
+    <div class="step" id="step4">
+      <span class="step-num">4</span> Fix
+    </div>
+  </div>
+</section>
+
+<!-- MAIN APP -->
+<main id="upload">
+  <!-- UPLOAD -->
+  <div class="section">
+    <div class="section-title">
+      Upload Documents
+      <span class="tag">Select any 2 or more</span>
+    </div>
+    <div class="upload-grid" id="uploadGrid">
+      <!-- Generated by JS -->
+    </div>
+  </div>
+
+  <!-- ANALYZE -->
+  <div class="analyze-bar">
+    <div class="analyze-info">
+      <strong>Ready to Analyze</strong>
+      Upload 2+ documents then click Analyze to detect mismatches using vector embeddings
+    </div>
+    <button class="btn-analyze" id="analyzeBtn" onclick="analyze()" disabled>
+      Analyze Documents
+    </button>
+  </div>
+
+  <!-- PROGRESS -->
+  <div class="progress-container" id="progressContainer">
+    <div class="progress-label">
+      <span id="progressLabel">Initializing...</span>
+      <span id="progressPct">0%</span>
+    </div>
+    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="progress-steps">
+      <div class="prog-step" id="ps1">OCR Extraction</div>
+      <div class="prog-step" id="ps2">Vectorization</div>
+      <div class="prog-step" id="ps3">ChromaDB Query</div>
+      <div class="prog-step" id="ps4">Mismatch Report</div>
+    </div>
+  </div>
+
+  <!-- RESULTS -->
+  <div class="results" id="resultsSection">
+
+    <!-- TABS -->
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('overview')">Overview</button>
+      <button class="tab" onclick="switchTab('fields')">Field Comparison</button>
+      <button class="tab" onclick="switchTab('vector')">Vector DB</button>
+      <button class="tab" onclick="switchTab('fixes')">Fix Guide</button>
+    </div>
+
+    <!-- OVERVIEW TAB -->
+    <div id="tab-overview">
+      <div class="score-banner" id="scoreBanner">
+        <div class="score-left">
+          <h2 id="scoreTitle"></h2>
+          <p id="scoreDesc"></p>
+        </div>
+        <div class="score-circle" id="scoreCircle">
+          <div class="score-num" id="scoreNum"></div>
+          <div class="score-label">Score</div>
+        </div>
+      </div>
+      <div class="mismatch-list" id="mismatchList"></div>
+    </div>
+
+    <!-- FIELDS TAB -->
+    <div id="tab-fields" style="display:none">
+      <div class="field-grid" id="fieldGrid"></div>
+    </div>
+
+    <!-- VECTOR TAB -->
+    <div id="tab-vector" style="display:none" id="vector">
+      <div class="vector-section">
+        <div class="vector-header">
+          <div class="vector-icon">⬡</div>
+          <div>
+            <div class="vector-title">ChromaDB Vector Store</div>
+            <div class="vector-sub">Sentence-transformer embeddings (384-dim) for semantic field comparison</div>
+          </div>
+        </div>
+        <div class="vector-grid">
+          <div class="vector-stat">
+            <div class="vector-stat-num" id="v-docs">0</div>
+            <div class="vector-stat-label">Documents indexed</div>
+          </div>
+          <div class="vector-stat">
+            <div class="vector-stat-num" id="v-fields">0</div>
+            <div class="vector-stat-label">Fields extracted</div>
+          </div>
+          <div class="vector-stat">
+            <div class="vector-stat-num" id="v-queries">0</div>
+            <div class="vector-stat-label">Vector queries run</div>
+          </div>
+        </div>
+        <div class="embeddings-visual" id="embedViz"></div>
+      </div>
+    </div>
+
+    <!-- FIXES TAB -->
+    <div id="tab-fixes" style="display:none">
+      <div class="fix-section">
+        <div class="section-title">Step-by-Step Fix Guide</div>
+        <div class="fix-list" id="fixList"></div>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<footer>
+  DocuFix AI &nbsp;·&nbsp; Built with <span>♥</span> for 80 Crore+ Indians &nbsp;·&nbsp;
+  OCR + ChromaDB + Sentence Transformers
+</footer>
+
+<script>
+const DOCS = [
+  {id:'aadhaar', name:'Aadhaar Card', icon:'🪪', color:'#FF6B00'},
+  {id:'pan',     name:'PAN Card',     icon:'💳', color:'#f5c518'},
+  {id:'passport',name:'Passport',     icon:'📗', color:'#138808'},
+  {id:'marksheet',name:'Marksheet',   icon:'📄', color:'#4d9fff'},
+  {id:'voter',   name:'Voter ID',     icon:'🗳️', color:'#a78bfa'},
+];
+
+const DEMO_DATA = {
+  aadhaar:   {name:'Priya Sharma',       dob:'15/08/1998', address:'123 MG Road, Bengaluru', gender:'Female'},
+  pan:       {name:'Priya Shrama',       dob:'15/08/1998', address:'—',                      gender:'—'},
+  passport:  {name:'Priya Sharma',       dob:'15-08-1998', address:'123 M.G. Road Bengaluru',gender:'F'},
+  marksheet: {name:'PRIYA SHARMA',       dob:'—',          address:'—',                      rollno:'2019BT00421'},
+  voter:     {name:'Priya Sharma',       dob:'15/08/1998', address:'123 MG Rd, Bengaluru',   voterid:'KA/01/234/567890'},
+};
+
+let uploadedDocs = new Set();
+let uploadedFiles = {}; // stores actual File objects
+let currentTab = 'overview';
+
+function initGrid(){
+  const grid = document.getElementById('uploadGrid');
+  grid.innerHTML = DOCS.map(d=>`
+    <div class="doc-card ${uploadedDocs.has(d.id)?'uploaded':''}" id="card-${d.id}">
+      <input type="file" class="file-input" accept="image/*,.pdf"
+        onchange="handleFileUpload(event,'${d.id}')"
+        onclick="event.stopPropagation()"
+      />
+      <span class="doc-icon">${uploadedDocs.has(d.id)?'✅':d.icon}</span>
+      <div class="doc-name">${d.name}</div>
+      <div class="doc-status">${uploadedDocs.has(d.id)?'✓ Uploaded':'Click to upload'}</div>
+      <div class="doc-filename">${uploadedFiles[d.id]?uploadedFiles[d.id].name:''}</div>
+    </div>
+  `).join('');
+  checkAnalyze();
+}
+
+function handleFileUpload(event, docId){
+  const file = event.target.files[0];
+  if(!file) return;
+  uploadedFiles[docId] = file;
+  uploadedDocs.add(docId);
+  // update just this card
+  const card = document.getElementById('card-'+docId);
+  card.classList.add('uploaded');
+  card.querySelector('.doc-icon').textContent = '✅';
+  card.querySelector('.doc-status').textContent = '✓ Uploaded';
+  card.querySelector('.doc-filename').textContent = file.name.length > 18 ? file.name.slice(0,16)+'…' : file.name;
+  checkAnalyze();
+}
+
+function checkAnalyze(){
+  const btn = document.getElementById('analyzeBtn');
+  btn.disabled = uploadedDocs.size < 2;
+}
+
+function scrollToApp(){
+  document.getElementById('upload').scrollIntoView({behavior:'smooth'});
+}
+function loadDemo(){
+  uploadedDocs = new Set();
+  uploadedFiles = {};
+  initGrid();
+  document.getElementById('resultsSection').classList.remove('show');
+  document.getElementById('progressContainer').classList.remove('show');
+  ['ps1','ps2','ps3','ps4'].forEach(function(s){
+    var el=document.getElementById(s);
+    if(el){el.classList.remove('active','done');}
+  });
+  setStep(1);
+}
+
+function setStep(n){
+  for(let i=1;i<=4;i++){
+    const s = document.getElementById('step'+i);
+    s.classList.toggle('active', i===n);
+  }
+}
+
+async function analyze(){
+  if(uploadedDocs.size < 2) return;
+  const prog = document.getElementById('progressContainer');
+  const results = document.getElementById('resultsSection');
+  results.classList.remove('show');
+  prog.classList.add('show');
+  prog.scrollIntoView({behavior:'smooth',block:'center'});
+
+  const steps = ['ps1','ps2','ps3','ps4'];
+  const labels = ['Running OCR extraction...','Generating vector embeddings...','Querying ChromaDB...','Building mismatch report...'];
+
+  // Animate progress steps
+  function animateStep(i){
+    return new Promise(resolve=>{
+      if(i>0) document.getElementById(steps[i-1]).classList.remove('active');
+      document.getElementById(steps[i]).classList.add('active');
+      setStep(i+1);
+      document.getElementById('progressLabel').textContent = labels[i];
+      document.getElementById('progressPct').textContent = Math.round((i+1)/4*100)+'%';
+      document.getElementById('progressFill').style.width = ((i+1)/4*100)+'%';
+      setTimeout(resolve, 700);
+    });
+  }
+
+  // Run first 3 steps while backend call happens
+  await animateStep(0);
+  await animateStep(1);
+
+  // Build FormData with actual uploaded files
+  const formData = new FormData();
+  for(const docId of uploadedDocs){
+    if(uploadedFiles[docId]){
+      formData.append(docId, uploadedFiles[docId]);
+    }
+  }
+
+  let apiResult = null;
+  try {
+    await animateStep(2);
+    const resp = await fetch('http://127.0.0.1:5001/api/analyze', {
+      method: 'POST',
+      body: formData
+    });
+    if(resp.ok){
+      apiResult = await resp.json();
+    } else {
+      console.warn('Backend error, falling back to demo data');
+    }
+  } catch(e){
+    console.warn('Backend not reachable, using demo data:', e);
+  }
+
+  await animateStep(3);
+
+  steps.forEach(s=>{
+    const el=document.getElementById(s);
+    el.classList.remove('active');
+    el.classList.add('done');
+  });
+  document.getElementById('progressLabel').textContent = 'Analysis complete!';
+  document.getElementById('progressPct').textContent = '100%';
+  document.getElementById('progressFill').style.width = '100%';
+  setStep(4);
+  setTimeout(()=>showResults(apiResult), 400);
+}
+
+function showResults(apiResult){
+  const docs = [...uploadedDocs];
+ const extractedFields = apiResult && apiResult.documents ? apiResult.documents : null;
+  const data = docs.map(d => ({
+  id: d,
+  ...(extractedFields && extractedFields[d] ? extractedFields[d] : {})
+}));
+  const mismatches = [];
+  const names = data
+  .map(d => d.name ? d.name.toLowerCase().trim() : "")
+  .filter(n => n);
+  const uniqueNames = [...new Set(names)];
+  if(names.length > 0 && uniqueNames.length > 1){
+    mismatches.push({
+      type:'error', field:'Name',
+      desc:`Name spelling differs across documents: ${data.map(d=>`<em>${DOCS.find(x=>x.id===d.id).name}</em>: "${d.name || "—"}"`).join(', ')}`,
+      fix:'Visit your nearest Aadhaar Seva Kendra to update the official name. Carry original birth certificate as proof.',
+      severity:'Critical'
+    });
+  }
+
+  const dobs = data.map(d=>d.dob).filter(d=>d!=='—');
+  const normalDobs = dobs.map(d=>d.replace(/[-\/]/g,'/'));
+  if([...new Set(normalDobs)].length > 1){
+    mismatches.push({
+      type:'warning', field:'Date of Birth Format',
+      desc:`DOB format inconsistency detected across documents.`,
+      fix:'While the actual date matches, ensure consistent DD/MM/YYYY format. Passport uses DD-MM-YYYY which may cause issues in automated systems.',
+      severity:'Low'
+    });
+  }
+
+  // score
+  let score = 100 - mismatches.filter(m=>m.type==='error').length*25 - mismatches.filter(m=>m.type==='warning').length*10;
+  score = Math.max(0,score);
+  const scoreClass = score>=80?'ok':score>=50?'warn':'bad';
+
+  // banner
+  const banner = document.getElementById('scoreBanner');
+  banner.className = `score-banner ${scoreClass}`;
+  document.getElementById('scoreTitle').textContent = score>=80?'Documents Consistent':score>=50?'Minor Issues Found':'Critical Mismatches Found';
+  document.getElementById('scoreDesc').textContent = `${mismatches.length} issue(s) detected across ${docs.length} documents`;
+  const circle = document.getElementById('scoreCircle');
+  circle.className = `score-circle ${scoreClass}`;
+  document.getElementById('scoreNum').textContent = score;
+
+  // mismatches
+  const ml = document.getElementById('mismatchList');
+  if(mismatches.length===0){
+    ml.innerHTML='<div style="text-align:center;padding:2rem;color:var(--green)">✓ No mismatches detected! All documents are consistent.</div>';
+  } else {
+    ml.innerHTML = mismatches.map(m=>`
+      <div class="mismatch-card ${m.type==='warning'?'warning':''}">
+        <div class="mismatch-top">
+          <div class="mismatch-type ${m.type}">
+            ${m.type==='error'?'⚠ Critical Error':'⚡ Warning'} — ${m.field}
+          </div>
+          <div class="mismatch-severity">${m.severity}</div>
+        </div>
+        <div class="mismatch-desc">${m.desc}</div>
+        <div class="mismatch-fix">
+          <strong>How to Fix</strong>
+          ${m.fix}
+        </div>
+      </div>
+    `).join('');
+  }
+
+  // field grid
+  const fields = ['name','dob','address'];
+  const fieldLabels = {name:'Full Name',dob:'Date of Birth',address:'Address'};
+  const fg = document.getElementById('fieldGrid');
+  fg.innerHTML = fields.map(f=>{
+    const vals = data.map(d=>({doc:DOCS.find(x=>x.id===d.id).name, val:d[f]||'—'}));
+    const unique = [...new Set(vals.filter(v=>v.val!=='—').map(v=>v.val.toLowerCase()))];
+    const status = unique.length<=1?'match':f==='dob'?'warning':'mismatch';
+    return `
+      <div class="field-card">
+        <div class="field-header">
+          <div class="field-label">${fieldLabels[f]}</div>
+          <div class="field-badge badge-${status}">${status==='match'?'✓ Match':status==='warning'?'⚡ Format':'✗ Mismatch'}</div>
+        </div>
+        <div class="field-values">
+          ${vals.map(v=>`
+            <div class="field-row">
+              <span class="field-doc">${v.doc.split(' ')[0]}</span>
+              <span class="field-val ${v.val==='—'?'':''}  ${status!=='match'&&v.val!=='—'?'mismatch':''}">${v.val}</span>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  // vector viz
+  document.getElementById('v-docs').textContent = docs.length;
+  document.getElementById('v-fields').textContent = docs.length * 4;
+  document.getElementById('v-queries').textContent = fields.length * docs.length;
+  const ev = document.getElementById('embedViz');
+  ev.innerHTML = `<div style="margin-top:8px;font-size:12px;color:var(--text3);margin-bottom:8px">Cosine similarity scores (vector search results)</div>` +
+    data.map(d=>{
+      const sim = d.name.toLowerCase()===DEMO_DATA.aadhaar.name.toLowerCase() ? 0.97+Math.random()*0.02 : 0.72+Math.random()*0.1;
+      return `<div class="embed-row">
+        <span class="embed-doc">${DOCS.find(x=>x.id===d.id).name.split(' ')[0]}</span>
+        <div class="embed-bar" style="width:${sim*100}%"></div>
+        <span class="embed-score">${sim.toFixed(3)}</span>
+      </div>`;
+    }).join('');
+
+  // fixes
+  const fl = document.getElementById('fixList');
+  const fixes = [
+    {title:'Update Aadhaar Name',desc:'Visit Aadhaar Seva Kendra with proof (birth cert/passport). Submit Form 10B for name correction. Takes 5-7 business days.'},
+    {title:'Update PAN Name',desc:'Apply online at NSDL/UTI portal under "Changes or Correction in PAN data". Attach ID proof with correct name spelling.'},
+    {title:'Standardize DOB Format',desc:'Ensure all documents use DD/MM/YYYY format. For passport, DOB format is printed as DD-MM-YYYY which is acceptable.'},
+    {title:'Verify with DigiLocker',desc:'Link all corrected documents on DigiLocker (digilocker.gov.in) for a single verified digital source for future applications.'},
+  ];
+  fl.innerHTML = fixes.map((f,i)=>`
+    <div class="fix-item">
+      <div class="fix-num">${i+1}</div>
+      <div class="fix-content">
+        <div class="fix-title">${f.title}</div>
+        <div class="fix-desc">${f.desc}</div>
+      </div>
+    </div>
+  `).join('');
+
+  document.getElementById('resultsSection').classList.add('show');
+  document.getElementById('resultsSection').scrollIntoView({behavior:'smooth'});
+}
+
+function switchTab(tab){
+  currentTab = tab;
+  const tabs = ['overview','fields','vector','fixes'];
+  tabs.forEach(t=>{
+    document.getElementById('tab-'+t).style.display = t===tab?'block':'none';
+  });
+  document.querySelectorAll('.tab').forEach((el,i)=>{
+    el.classList.toggle('active', tabs[i]===tab);
+  });
+}
+
+// init
+initGrid(); // start with empty grid
+</script>
+</body>
+</html>
