@@ -12,38 +12,36 @@ import pytesseract
 from PIL import Image, ImageEnhance, ImageFilter
 import io
 import re
-import base64
 import platform
 import os
-from werkzeug.utils import secure_filename
+from datetime import datetime
 
 pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 
 app = Flask(__name__)
 CORS(app)
 
-# ── Auto-detect Tesseract ─────────────────────────────────────────────────────
 def setup_tesseract():
     if platform.system() == "Windows":
         paths = [
             r"C:\Program Files\Tesseract-OCR\tesseract.exe",
             r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe",
-            r"C:\Users\%s\AppData\Local\Programs\Tesseract-OCR\tesseract.exe" % os.getenv('USERNAME')
+            r"C:\Users\%s\AppData\Local\Programs\Tesseract-OCR\tesseract.exe" % os.getenv('USERNAME','')
         ]
         for path in paths:
             if os.path.exists(path):
                 pytesseract.pytesseract.tesseract_cmd = path
                 print(f"✅ Tesseract found: {path}")
                 return True
-        print("❌ Tesseract not found! Install from: https://github.com/UB-Mannheim/tesseract/wiki")
+        print("❌ Tesseract not found!")
         return False
     else:
         pytesseract.pytesseract.tesseract_cmd = '/usr/bin/tesseract'
         return True
 
-tesseract_ok = True
+tesseract_ok = setup_tesseract()
 
-# ── ChromaDB Setup ────────────────────────────────────────────────────────────
+# ChromaDB Setup
 chroma_client = chromadb.Client()
 sentence_transformer_ef = embedding_functions.SentenceTransformerEmbeddingFunction(
     model_name="all-MiniLM-L6-v2"
@@ -62,145 +60,90 @@ DOC_LABELS = {
     "voter":     "Voter ID",
 }
 
-# ── ENHANCED OCR with preprocessing ───────────────────────────────────────────
 def preprocess_image(image_bytes):
-    """Preprocess image for better OCR"""
     try:
         img = Image.open(io.BytesIO(image_bytes))
-        
-        # Convert to RGB if necessary
         if img.mode != 'RGB':
             img = img.convert('RGB')
-        
-        # Resize if too large
         max_size = 2000
         if img.width > max_size or img.height > max_size:
             ratio = min(max_size/img.width, max_size/img.height)
-            new_size = (int(img.width * ratio), int(img.height * ratio))
-            img = img.resize(new_size, Image.Resampling.LANCZOS)
-        
-        # Enhance contrast and sharpness
+            img = img.resize((int(img.width*ratio), int(img.height*ratio)), Image.Resampling.LANCZOS)
         enhancer = ImageEnhance.Contrast(img)
         img = enhancer.enhance(1.5)
         enhancer = ImageEnhance.Sharpness(img)
         img = enhancer.enhance(2.0)
-        
-        # Convert to grayscale
         img = img.convert('L')
-        
         return img
     except Exception as e:
         print(f"Preprocess error: {e}")
         return None
 
 def ocr_image(image_bytes):
-    """Enhanced OCR with error handling"""
-    
     if not tesseract_ok:
         return "TESSERACT_NOT_INSTALLED"
-    
     try:
         img = preprocess_image(image_bytes)
         if img is None:
             return "INVALID_IMAGE"
-        
-        configs = [
-            "",
-            "--psm 6",
-            "--psm 11",
-            "-c tessedit_char_whitelist=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/.- "
-        ]
-        
-        for config in configs:
+        for config in ["", "--psm 6", "--psm 11"]:
             try:
                 text = pytesseract.image_to_string(img, config=config, lang='eng')
-                
                 if text.strip():
-                    print("OCR OUTPUT:", text)
+                    print("OCR OUTPUT:", text[:200])
                     return text.strip()
-            
             except Exception as e:
                 print("OCR config failed:", e)
                 continue
-        
         return "NO_TEXT_DETECTED"
-    
     except Exception as e:
         print(f"OCR error: {e}")
         return f"OCR_ERROR: {str(e)}"
 
-# ── IMPROVED Field Extractor ──────────────────────────────────────────────────
 def extract_fields(text, doc_type):
     fields = {"name": "—", "dob": "—", "address": "—", "gender": "—"}
-    
-    if not text or text.startswith(("TESSERACT", "INVALID", "NO_TEXT", "OCR_ERROR")):
+    if not text or text.startswith(("TESSERACT","INVALID","NO_TEXT","OCR_ERROR")):
         return fields
-    
     lines = [l.strip() for l in text.split('\n') if l.strip()]
     text_lower = text.lower()
 
-    # DOB patterns (more comprehensive)
-    dob_patterns = [
+    # DOB
+    for pattern in [
         r'\b(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})\b',
-        r'\b(\d{1,2}[-\/]\w{3}[-\/]\d{2,4})\b',
-        r'(\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\s+\d{4})',
         r'dob[:\s]*([^\n\r]+)'
-    ]
-    
-    for pattern in dob_patterns:
+    ]:
         match = re.search(pattern, text, re.IGNORECASE)
         if match:
-            dob = match.group(1).strip()
-            fields["dob"] = dob[:10]  # Limit length
+            fields["dob"] = match.group(1).strip()[:10]
             break
 
     # Gender
-    if re.search(r'\bfemale|f\b', text_lower):
-        fields["gender"] = "Female"
-    elif re.search(r'\bmale|m\b', text_lower):
-        fields["gender"] = "Male"
+    if re.search(r'\bfemale\b', text_lower): fields["gender"] = "Female"
+    elif re.search(r'\bmale\b', text_lower): fields["gender"] = "Male"
 
-    # Name extraction (much improved)
+    # Name
     name_patterns = {
-        "aadhaar": [
-            r'name[:\s]*([A-Z][a-zA-Z\s]+?)(?:\n|$)',
-            r'([A-Z][a-z]+\s+[A-Z][a-z]+)(?=\s*\d{4}|\n|$)'
-        ],
-        "pan": [
-            r'([A-Z]{2,}\s+[A-Z]{2,})',
-            r'name[:\s]*([^\n\r]{3,30})'
-        ],
-        "passport": [
-            r'P<IND([A-Z<]{5,})',
-            r'surname[:\s]*([^\n\r]+)'
-        ],
-        "marksheet": [
-            r'(?:name|student)[:\s]*([A-Z][a-zA-Z\s]+?)(?:\n|$)'
-        ],
-        "voter": [
-            r'(?:elector|voter)[:\s]*([A-Z][a-zA-Z\s]+?)(?:\n|$)'
-        ]
+        "aadhaar": [r'name[:\s]*([A-Z][a-zA-Z\s]+?)(?:\n|$)', r'([A-Z][a-z]+\s+[A-Z][a-z]+)'],
+        "pan":     [r'([A-Z]{2,}\s+[A-Z]{2,})', r'name[:\s]*([^\n\r]{3,30})'],
+        "passport":[r'P<IND([A-Z<]{5,})', r'surname[:\s]*([^\n\r]+)'],
+        "marksheet":[r'(?:name|student)[:\s]*([A-Z][a-zA-Z\s]+?)(?:\n|$)'],
+        "voter":   [r'(?:elector|voter)[:\s]*([A-Z][a-zA-Z\s]+?)(?:\n|$)'],
     }
-    
-    patterns = name_patterns.get(doc_type, name_patterns["aadhaar"])
-    for pattern in patterns:
+    for pattern in name_patterns.get(doc_type, name_patterns["aadhaar"]):
         match = re.search(pattern, text)
         if match:
-            name = match.group(1).strip().replace('<', ' ').title()
+            name = match.group(1).strip().replace('<',' ').title()
             if len(name.split()) >= 2 and len(name) > 5:
-                fields["name"] = name[:50]  # Limit length
+                fields["name"] = name[:50]
                 break
-    
-    # Fallback: longest proper name line
     if fields["name"] == "—":
         for line in lines:
             if re.match(r'^[A-Z][a-zA-Z\s]{5,50}$', line) and len(line.split()) >= 2:
                 fields["name"] = line.title()[:50]
                 break
 
-    # Address (basic)
-    addr_patterns = [r'address[:\s]*([^\n\r]{10,})', r'\d{6}\s+[^\n\r]{10,}']
-    for pattern in addr_patterns:
+    # Address
+    for pattern in [r'address[:\s]*([^\n\r]{10,})', r'\d{6}\s+[^\n\r]{10,}']:
         match = re.search(pattern, text, re.IGNORECASE)
         if match:
             fields["address"] = match.group(1).strip()[:100]
@@ -208,11 +151,9 @@ def extract_fields(text, doc_type):
 
     return fields
 
-# ── ChromaDB helpers (unchanged) ──────────────────────────────────────────────
 def index_document(doc_id, fields):
     for field, value in fields.items():
-        if value == "—":
-            continue
+        if value == "—": continue
         collection.upsert(
             documents=[f"{DOC_LABELS.get(doc_id, doc_id)} {field}: {value}"],
             metadatas=[{"doc_id": doc_id, "field": field, "value": value}],
@@ -222,8 +163,7 @@ def index_document(doc_id, fields):
 def query_similar(field, value, n=5):
     try:
         count = collection.count()
-        if count == 0:
-            return {"metadatas": [[]], "distances": [[]]}
+        if count == 0: return {"metadatas":[[]],"distances":[[]]}
         return collection.query(
             query_texts=[f"{field}: {value}"],
             n_results=min(n, count),
@@ -231,21 +171,15 @@ def query_similar(field, value, n=5):
         )
     except Exception as e:
         print(f"Query error: {e}")
-        return {"metadatas": [[]], "distances": [[]]}
+        return {"metadatas":[[]],"distances":[[]]}
 
-def normalize(t):
-    return re.sub(r'\s+', ' ', t.strip().lower())
+def normalize(t): return re.sub(r'\s+',' ',t.strip().lower())
+def normalize_date(d): return re.sub(r'[-.]','/',d)
 
-def normalize_date(d):
-    return re.sub(r'[-.]', '/', d)
-
-# ── Analysis (improved scoring) ───────────────────────────────────────────────
 def analyze_documents(doc_fields_map):
-    # Clear previous data
     try:
         collection.delete(where={"doc_id": {"$in": list(doc_fields_map.keys())}})
-    except:
-        pass
+    except: pass
 
     extracted_count = 0
     for doc_id, fields in doc_fields_map.items():
@@ -257,8 +191,7 @@ def analyze_documents(doc_fields_map):
     mismatches = []
     field_comparison = {}
 
-    # Name analysis
-    names = {d: f["name"] for d, f in doc_fields_map.items() if f["name"] != "—"}
+    names = {d: f["name"] for d,f in doc_fields_map.items() if f["name"] != "—"}
     if names:
         unique_names = set(normalize(v) for v in names.values())
         name_sims = {}
@@ -267,96 +200,158 @@ def analyze_documents(doc_fields_map):
             if res["distances"] and res["distances"][0]:
                 for i, meta in enumerate(res["metadatas"][0]):
                     name_sims[meta["doc_id"]] = round(1 - res["distances"][0][i], 4)
-        
-        field_comparison["name"] = {"values": names, "match": len(unique_names) <= 1, "similarities": name_sims}
+        field_comparison["name"] = {"values": names, "match": len(unique_names)<=1, "similarities": name_sims}
         if len(unique_names) > 1:
             mismatches.append({
-                "type": "error", "field": "Full Name", "severity": "Critical",
+                "type":"error","field":"Full Name","severity":"Critical",
                 "documents": names,
                 "description": f"Name differs: {', '.join(names.values())}",
-                "fix": "Visit Aadhaar Seva Kendra / PAN center with birth certificate",
+                "fix":"Visit Aadhaar Seva Kendra with birth certificate",
                 "vector_score": min(name_sims.values()) if name_sims else 0.0,
             })
 
-    # DOB analysis
-    dobs = {d: f["dob"] for d, f in doc_fields_map.items() if f["dob"] != "—"}
+    dobs = {d: f["dob"] for d,f in doc_fields_map.items() if f["dob"] != "—"}
     if dobs:
         norm_dobs = set(normalize_date(v) for v in dobs.values())
-        field_comparison["dob"] = {
-            "values": dobs,
-            "match": len(norm_dobs) <= 1,
-        }
+        field_comparison["dob"] = {"values": dobs, "match": len(norm_dobs)<=1}
         if len(norm_dobs) > 1:
             mismatches.append({
-                "type": "error", "field": "Date of Birth", "severity": "Critical",
+                "type":"error","field":"Date of Birth","severity":"Critical",
                 "documents": dobs,
                 "description": f"DOB mismatch: {', '.join(dobs.values())}",
-                "fix": "Get birth certificate & apply correction at issuing authority",
+                "fix":"Get birth certificate & apply correction at issuing authority",
             })
 
-    # Score calculation
-    error_count = len([m for m in mismatches if m["type"] == "error"])
-    score = max(0, 100 - error_count * 30)
-
+    score = max(0, 100 - len([m for m in mismatches if m["type"]=="error"])*30)
     return {
-        "score": score,
-        "status": "success",
+        "score": score, "status":"success",
         "documents_analyzed": len(doc_fields_map),
         "fields_extracted": extracted_count,
         "documents": doc_fields_map,
         "mismatches": mismatches,
         "field_comparison": field_comparison,
         "vector_db": {
-            "collection": "docufix_documents",
+            "collection":"docufix_documents",
             "total_vectors": collection.count(),
             "docs_indexed": len(doc_fields_map),
             "fields_extracted": extracted_count,
-            "queries_run": len(names) > 1,
-            "model": "all-MiniLM-L6-v2",
-            "dimensions": 384,
+            "model":"all-MiniLM-L6-v2","dimensions":384,
         },
     }
 
-# ── API Routes ─────────────────────────────────────────────────────────────────
+# ── Routes ─────────────────────────────────────────────────────────────────────
 @app.route("/api/analyze", methods=["POST"])
 def analyze():
     doc_fields_map = {}
-    
     if not request.files:
         return jsonify({"error": "No files uploaded"}), 400
-
     print("\n🔍 ANALYZING DOCUMENTS...")
     for doc_id in DOC_LABELS:
         if doc_id in request.files and request.files[doc_id].filename:
             file = request.files[doc_id]
-            if file and file.filename.lower().endswith(('.png', '.jpg', '.jpeg', '.tiff')):
+            if file and file.filename.lower().endswith(('.png','.jpg','.jpeg','.tiff')):
                 image_bytes = file.read()
-                print("FILE:", file.filename, "SIZE:", len(image_bytes))
                 print(f"\n📄 Processing {DOC_LABELS[doc_id]}...")
-                
                 text = ocr_image(image_bytes)
-                print(f"OCR: {text[:100]}...")
-                
                 fields = extract_fields(text, doc_id)
                 print(f"Fields: {fields}")
                 doc_fields_map[doc_id] = fields
-
-    print(f"✅ Processed {len(doc_fields_map)} documents")
-    
     if len(doc_fields_map) < 1:
-        return jsonify({"error": "No valid documents found. Upload JPG/PNG images."}), 400
-
+        return jsonify({"error": "No valid documents. Upload JPG/PNG images."}), 400
     result = analyze_documents(doc_fields_map)
     return jsonify(result)
 
-@app.route("/", methods=["GET"])
-def health():
-    return jsonify({
-        "status": "DocuFix AI running", 
-        "ocr": "Tesseract" + ("" if tesseract_ok else " (INSTALL NEEDED)"),
-        "vectordb": "ChromaDB",
-        "port": 5001
-    })
+
+@app.route('/api/generate-letter', methods=['POST'])
+def generate_letter():
+    try:
+        data = request.get_json()
+        mismatches = data.get("mismatches", [])
+        documents = data.get("documents", {})
+        letter_type = data.get("letter_type", "aadhaar")
+
+        # Get applicant name
+        name = "Applicant"
+        dob = ""
+        address = ""
+        for doc in documents.values():
+            if isinstance(doc, dict):
+                if doc.get("name") and doc["name"] != "—":
+                    name = doc["name"]
+                if doc.get("dob") and doc["dob"] != "—":
+                    dob = doc["dob"]
+                if doc.get("address") and doc["address"] != "—":
+                    address = doc["address"]
+
+        today = datetime.now().strftime("%d %B %Y")
+
+        # Build mismatch details
+        mismatch_lines = ""
+        correction_lines = ""
+        for i, m in enumerate(mismatches, 1):
+            field = m.get("field", "")
+            docs_vals = m.get("documents", {})
+            mismatch_lines += f"   {i}. {field} mismatch:\n"
+            for doc_id, val in docs_vals.items():
+                mismatch_lines += f"      - {DOC_LABELS.get(doc_id, doc_id)}: {val}\n"
+            correction_lines += f"   {i}. Correction required in {field} field\n"
+
+        # Authority mapping
+        authorities = {
+            "aadhaar": ("The Enrollment Officer / Manager\nAadhaar Seva Kendra\n[Your City], India", "Aadhaar Card", "UIDAI (Unique Identification Authority of India)"),
+            "pan":     ("The Officer In-charge\nIncome Tax PAN Services Unit\nNSDL e-Governance Infrastructure Ltd.\n[Your City], India", "PAN Card", "Income Tax Department"),
+            "passport":("The Passport Seva Kendra\n[Your City], India", "Passport", "Ministry of External Affairs"),
+            "voter":   ("The Electoral Registration Officer\n[Your District], India", "Voter ID Card", "Election Commission of India"),
+        }
+        auth_info = authorities.get(letter_type, authorities["aadhaar"])
+
+        letter = f"""Date: {today}
+
+To,
+{auth_info[0]}
+
+Subject: Request for Correction of Name/Details in {auth_info[1]}
+
+Respected Sir/Madam,
+
+I, {name}{', residing at ' + address if address else ''}, am writing this letter to bring to your kind attention certain discrepancies found in my official documents during a recent verification process.
+
+The following inconsistencies were identified across my documents:
+
+{mismatch_lines}
+I humbly request you to kindly initiate the correction process at the earliest so that my documents reflect accurate and consistent information.
+
+Corrections Required:
+{correction_lines}
+I am enclosing the following supporting documents for your reference and verification:
+
+   1. Self-attested copy of Birth Certificate (as proof of correct details)
+   2. Self-attested copies of all affected documents
+   3. A recent passport-sized photograph
+   4. Affidavit (if required)
+
+I assure you that all the information provided above is true to the best of my knowledge. I kindly request you to process my application at the earliest and oblige.
+
+Thanking you in anticipation.
+
+Yours faithfully,
+
+{name}
+Date: {today}
+{('DOB: ' + dob) if dob else ''}
+Contact: ___________________
+Signature: _________________
+
+
+---
+This letter was generated by DocuFix AI — AI-Powered Indian Document Mismatch Detector
+Verified by: {auth_info[2]}
+"""
+        return jsonify({"letter": letter, "name": name})
+
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
 
 @app.route("/api/reset", methods=["POST"])
 def reset():
@@ -369,10 +364,18 @@ def reset():
     )
     return jsonify({"status": "reset ok"})
 
+@app.route("/", methods=["GET"])
+def health():
+    return jsonify({
+        "status": "DocuFix AI running",
+        "ocr": "Tesseract " + ("✅" if tesseract_ok else "❌"),
+        "vectordb": "ChromaDB",
+        "port": 5001
+    })
+
 if __name__ == "__main__":
     print("🚀 DocuFix AI Backend Starting...")
     print(f"📦 ChromaDB: Ready ({collection.count()} vectors)")
     print(f"🔍 Tesseract OCR: {'✅ Ready' if tesseract_ok else '❌ Install needed'}")
     print("🌐 Server: http://localhost:5001")
-    print("📁 Upload JPG/PNG images of Aadhaar/PAN/Passport")
     app.run(host="0.0.0.0", port=5001, debug=True)
